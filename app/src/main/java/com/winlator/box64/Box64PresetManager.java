@@ -58,6 +58,7 @@ public abstract class Box64PresetManager {
             envVars.put("BOX64_DYNAREC_WEAKBARRIER", "2");
         }
         else if (id.equals(Box64Preset.PERFORMANCE)) {
+            envVars.put("BOX64_DYNACACHE", "1");
             envVars.put("BOX64_DYNAREC_SAFEFLAGS", "1");
             envVars.put("BOX64_DYNAREC_FASTNAN", "1");
             envVars.put("BOX64_DYNAREC_FASTROUND", "1");
