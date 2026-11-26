@@ -368,8 +368,9 @@ public class ControlElement {
                 break;
             case CAMERA:
                 // Niewidoczna strefa kamery (jak w OpenGothic): prostokąt 3:2, skalowany suwakiem.
-                halfWidth = snappingSize * 6;
-                halfHeight = snappingSize * 4;
+                // Większa baza niż przy przyciskach, żeby suwak 50–300% w edytorze obejmował cały sensowny zakres.
+                halfWidth = snappingSize * 12;
+                halfHeight = snappingSize * 8;
                 break;
         }
 
