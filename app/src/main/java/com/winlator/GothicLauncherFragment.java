@@ -1,5 +1,19 @@
 package com.winlator;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import com.winlator.core.FileUtils;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -47,6 +61,8 @@ public class GothicLauncherFragment extends Fragment {
     private ImageButton btnSettings;
     private ImageButton btnChangeLocation;
     private Button btnAction;
+    private Button btnCopyToC;
+    private volatile boolean copyCancelled;
     private TextView tvGameStatus;
     private TextView tvResolution;
 
@@ -61,6 +77,7 @@ public class GothicLauncherFragment extends Fragment {
         btnSettings = view.findViewById(R.id.btnSettings);
         btnChangeLocation = view.findViewById(R.id.btnChangeLocation);
         btnAction = view.findViewById(R.id.btnAction);
+        btnCopyToC = view.findViewById(R.id.btnCopyToC);
         tvGameStatus = view.findViewById(R.id.tvGameStatus);
         tvResolution = view.findViewById(R.id.tvResolution);
 
@@ -73,6 +90,7 @@ public class GothicLauncherFragment extends Fragment {
             if (container != null) openContainerFileManager(container.id);
         });
         btnAction.setOnClickListener(v -> onMainAction());
+        btnCopyToC.setOnClickListener(v -> copyGameToDriveC());
         updateUIStates();
         return view;
     }
@@ -119,6 +137,10 @@ public class GothicLauncherFragment extends Fragment {
         // Zębatka ustawień jest dostępna dopiero, gdy kontener istnieje.
         if (btnSettings != null) btnSettings.setVisibility(container != null ? View.VISIBLE : View.GONE);
         if (btnChangeLocation != null) btnChangeLocation.setVisibility(container != null ? View.VISIBLE : View.GONE);
+        if (btnCopyToC != null) {
+            String exePath = shortcut != null ? resolveExeUnixPath(container, shortcut) : null;
+            btnCopyToC.setVisibility(exePath != null && !isOnDriveC(exePath) ? View.VISIBLE : View.GONE);
+        }
         if (container == null) {
             btnConfigure.setText("Konfiguruj");
             btnConfigure.setEnabled(true);
@@ -174,19 +196,7 @@ public class GothicLauncherFragment extends Fragment {
 
         // Uruchamiamy dokładnie tak samo jak przy pierwszym starcie po wyborze EXE
         // (exec_path), bo ta ścieżka działa. Parsowanie samego .desktop zostaje jako zapas.
-        String execUnixPath = preferences.getString("gothic_exe_unix_path", null);
-        if (execUnixPath != null && !new File(execUnixPath).isFile()) execUnixPath = null;
-
-        if (execUnixPath == null) {
-            try {
-                Shortcut parsed = new Shortcut(container, shortcut);
-                String dosPath = parsed.path;
-                if (dosPath != null && dosPath.toLowerCase(Locale.ROOT).endsWith(".exe")) {
-                    String unixPath = WineUtils.dosToUnixPath(dosPath, container);
-                    if (unixPath != null && !unixPath.isEmpty()) execUnixPath = unixPath;
-                }
-            } catch (Exception ignored) {}
-        }
+        String execUnixPath = resolveExeUnixPath(container, shortcut);
 
         if (execUnixPath != null) intent.putExtra("exec_path", execUnixPath);
         else intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
@@ -209,7 +219,7 @@ public class GothicLauncherFragment extends Fragment {
             data.put("screenSize", "1280x720");
             data.put("audioDriver", AudioDrivers.PULSEAUDIO);
             data.put("graphicsDriver", GraphicsDrivers.VORTEK + "," + GraphicsDrivers.DEFAULT_OPENGL_DRIVER);
-            data.put("box64Preset", Box64Preset.PERFORMANCE);
+            data.put("box64Preset", Box64Preset.GOTHIC);
 
             // DXVK 2.3.1 nie jest w paczce aplikacji (są tylko 1.10.3 i 2.4.1), więc ustawiamy
             // go tylko wtedy, gdy został wcześniej doinstalowany; inaczej zostaje wersja domyślna.
@@ -223,11 +233,10 @@ public class GothicLauncherFragment extends Fragment {
             wincomponents.put("directmusic", "1");
             data.put("wincomponents", wincomponents.toString());
 
-            // Domyślne zmienne Winlatora + WINEESYNC wyłączone + ustawienia Box64.
+            // Domyślne zmienne Winlatora + WINEESYNC wyłączone. Ustawienia Box64 są w presecie "Gothic"
+            // (zmienne kontenera nadpisują preset, więc ich tu nie dublujemy).
             EnvVars envVars = new EnvVars(Container.DEFAULT_ENV_VARS);
             envVars.put("WINEESYNC", "0");
-            envVars.put("BOX64_DYNAREC_BIGBLOCK", "2");
-            envVars.put("BOX64_DYNAREC_STRONGMEM", "0");
             data.put("envVars", envVars.toString());
 
             manager.createContainerAsync(data, container -> {
@@ -261,5 +270,195 @@ public class GothicLauncherFragment extends Fragment {
         if (getActivity() instanceof MainActivity) {
             ((MainActivity) getActivity()).showFragment(new GothicContainerFileManagerFragment(containerId));
         }
+    }
+
+    /** Ścieżka unixowa do EXE gry: zapamiętana przy wyborze EXE, a w razie braku odczytana ze skrótu. */
+    @Nullable
+    private String resolveExeUnixPath(Container container, File shortcut) {
+        String execUnixPath = preferences.getString("gothic_exe_unix_path", null);
+        if (execUnixPath != null && !new File(execUnixPath).isFile()) execUnixPath = null;
+
+        if (execUnixPath == null && container != null && shortcut != null) {
+            try {
+                Shortcut parsed = new Shortcut(container, shortcut);
+                String dosPath = parsed.path;
+                if (dosPath != null && dosPath.toLowerCase(Locale.ROOT).endsWith(".exe")) {
+                    String unixPath = WineUtils.dosToUnixPath(dosPath, container);
+                    if (unixPath != null && !unixPath.isEmpty() && new File(unixPath).isFile()) execUnixPath = unixPath;
+                }
+            } catch (Exception ignored) {}
+        }
+        return execUnixPath;
+    }
+
+    private static boolean isOnDriveC(String unixPath) {
+        return unixPath.contains("/.wine/drive_c/");
+    }
+
+    // ---------------------------------------------------------------- kopiowanie gry na C:
+
+    /**
+     * Kopiuje folder gry z dysku D:/E: (pamięć współdzielona Androida, wolna przy wielu odczytach)
+     * do C:\Games\<folder gry> w prywatnej pamięci aplikacji, z paskiem postępu, a potem
+     * przestawia skrót na kopię. Oryginał zostaje nietknięty.
+     */
+    private void copyGameToDriveC() {
+        Container container = getGothicContainer();
+        File shortcut = findGameShortcut(container);
+        String exePath = shortcut != null ? resolveExeUnixPath(container, shortcut) : null;
+        if (container == null || exePath == null) {
+            Toast.makeText(requireContext(), "Nie znaleziono pliku EXE gry", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        File exeFile = new File(exePath);
+        File exeDir = exeFile.getParentFile();
+        if (exeDir == null) return;
+        // Gothic trzyma EXE w podfolderze System, więc kopiujemy cały folder gry (rodzica System).
+        File gameRoot = exeDir.getName().equalsIgnoreCase("system") && exeDir.getParentFile() != null
+                ? exeDir.getParentFile() : exeDir;
+        // Nie kopiujemy całego dysku (np. gdy gra leży bezpośrednio w Pobranych bez własnego folderu).
+        for (com.winlator.container.Drive drive : container.drivesIterator()) {
+            if (new File(drive.path).getAbsolutePath().equals(gameRoot.getAbsolutePath())) {
+                Toast.makeText(requireContext(), "Gra musi być we własnym folderze, a nie w katalogu głównym dysku " + drive.letter + ":", Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        File dstRoot = new File(container.getRootDir(), ".wine/drive_c/Games/" + gameRoot.getName());
+        String relativeExe = exeFile.getAbsolutePath().substring(gameRoot.getAbsolutePath().length());
+        File dstExe = new File(dstRoot, relativeExe);
+        boolean dstExisted = dstRoot.exists();
+
+        // --- okno postępu
+        Context context = requireContext();
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, pad / 2, pad, 0);
+        TextView tvStatus = new TextView(context);
+        tvStatus.setText("Liczenie plików…");
+        tvStatus.setTextSize(14);
+        ProgressBar progressBar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setIndeterminate(true);
+        progressBar.setMax(1000);
+        TextView tvDetail = new TextView(context);
+        tvDetail.setTextSize(12);
+        tvDetail.setSingleLine(true);
+        tvDetail.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        content.addView(tvStatus);
+        content.addView(progressBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(tvDetail);
+
+        copyCancelled = false;
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle("Kopiowanie gry na dysk C:")
+                .setView(content)
+                .setCancelable(false)
+                .setNegativeButton("Anuluj", (d, w) -> copyCancelled = true)
+                .create();
+        dialog.show();
+
+        Activity activity = requireActivity();
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Context appContext = context.getApplicationContext();
+        Handler ui = new Handler(Looper.getMainLooper());
+
+        new Thread(() -> {
+            String error = null;
+            try {
+                // 1. lista plików i łączny rozmiar
+                ArrayList<File> files = new ArrayList<>();
+                long totalBytes = collectFiles(gameRoot, files);
+                if (copyCancelled) throw new InterruptedException();
+
+                long freeBytes = container.getRootDir().getUsableSpace();
+                if (totalBytes > freeBytes) {
+                    throw new IOException("Za mało miejsca: potrzeba " + formatMB(totalBytes) + ", wolne " + formatMB(freeBytes));
+                }
+
+                ui.post(() -> {
+                    progressBar.setIndeterminate(false);
+                    tvStatus.setText("0 / " + formatMB(totalBytes));
+                });
+
+                // 2. kopiowanie z postępem w bajtach
+                byte[] buffer = new byte[1024 * 1024];
+                long copied = 0;
+                long lastUpdate = 0;
+                String rootPath = gameRoot.getAbsolutePath();
+                for (int i = 0; i < files.size(); i++) {
+                    File src = files.get(i);
+                    File dst = new File(dstRoot, src.getAbsolutePath().substring(rootPath.length()));
+                    File parent = dst.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                        throw new IOException("Nie można utworzyć folderu " + parent.getName());
+                    }
+                    try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            if (copyCancelled) throw new InterruptedException();
+                            out.write(buffer, 0, read);
+                            copied += read;
+
+                            long now = System.currentTimeMillis();
+                            if (now - lastUpdate > 150) {
+                                lastUpdate = now;
+                                final long c = copied;
+                                final int fileIndex = i + 1;
+                                final String name = src.getName();
+                                ui.post(() -> {
+                                    progressBar.setProgress(totalBytes > 0 ? (int)(c * 1000 / totalBytes) : 0);
+                                    tvStatus.setText(formatMB(c) + " / " + formatMB(totalBytes)
+                                            + "  (" + (totalBytes > 0 ? c * 100 / totalBytes : 0) + "%)");
+                                    tvDetail.setText("Plik " + fileIndex + " / " + files.size() + ": " + name);
+                                });
+                            }
+                        }
+                    }
+                    dst.setLastModified(src.lastModified());
+                }
+
+                if (!dstExe.isFile()) throw new IOException("Brak pliku EXE w kopii");
+                error = GothicContainerFileManagerFragment.writeGothicShortcut(appContext, container, shortcut, dstExe.getAbsolutePath());
+            } catch (InterruptedException e) {
+                error = "Kopiowanie anulowane";
+            } catch (Exception e) {
+                error = "Błąd kopiowania: " + e.getMessage();
+            }
+
+            // Niedokończoną kopię usuwamy, ale tylko gdy folder docelowy nie istniał wcześniej.
+            if (error != null && !dstExisted) FileUtils.delete(dstRoot);
+
+            final String result = error;
+            ui.post(() -> {
+                activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                try { dialog.dismiss(); } catch (Exception ignored) {}
+                Toast.makeText(appContext, result == null
+                        ? "Gra skopiowana na C:\\Games\\" + gameRoot.getName() + ". Oryginał możesz usunąć."
+                        : result, Toast.LENGTH_LONG).show();
+                if (isAdded()) updateUIStates();
+            });
+        }, "GothicCopyToC").start();
+    }
+
+    /** Zbiera zwykłe pliki (bez dowiązań symbolicznych) i zwraca ich łączny rozmiar. */
+    private long collectFiles(File dir, ArrayList<File> out) throws InterruptedException {
+        long total = 0;
+        File[] entries = dir.listFiles();
+        if (entries == null) return 0;
+        for (File entry : entries) {
+            if (copyCancelled) throw new InterruptedException();
+            if (FileUtils.isSymlink(entry)) continue;
+            if (entry.isDirectory()) total += collectFiles(entry, out);
+            else if (entry.isFile()) {
+                out.add(entry);
+                total += entry.length();
+            }
+        }
+        return total;
+    }
+
+    private static String formatMB(long bytes) {
+        return String.format(Locale.ROOT, "%.0f MB", bytes / (1024.0 * 1024.0));
     }
 }

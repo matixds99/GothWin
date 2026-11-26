@@ -1,5 +1,6 @@
 package com.winlator;
 
+import android.content.Context;
 import android.content.Intent;
 import android.widget.Toast;
 
@@ -88,17 +89,30 @@ public class GothicContainerFileManagerFragment extends ContainerFileManagerFrag
             return;
         }
 
-        String executableDosPath = WineUtils.unixToDOSPath(selectedExecutablePath, container);
-        if (executableDosPath.isEmpty() || !executableDosPath.toLowerCase(Locale.ROOT).endsWith(".exe")) {
-            Toast.makeText(requireContext(), "Nieprawidłowa ścieżka do Gothic EXE", Toast.LENGTH_LONG).show();
+        String error = writeGothicShortcut(requireContext(), container, desktopShortcut, selectedExecutablePath);
+        if (error != null) {
+            Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show();
             return;
+        }
+
+        Toast.makeText(requireContext(), "Skrót Gothic II utworzony", Toast.LENGTH_SHORT).show();
+        if (getActivity() instanceof MainActivity) ((MainActivity)getActivity()).showFragment(new GothicLauncherFragment());
+    }
+
+    /**
+     * Zapisuje skrót Gothica (.desktop) wskazujący na podany plik EXE i zapamiętuje jego ścieżkę.
+     * Zwraca null przy sukcesie albo komunikat błędu.
+     */
+    static String writeGothicShortcut(Context context, Container container, File desktopShortcut, String executablePath) {
+        String executableDosPath = WineUtils.unixToDOSPath(executablePath, container);
+        if (executableDosPath.isEmpty() || !executableDosPath.toLowerCase(Locale.ROOT).endsWith(".exe")) {
+            return "Nieprawidłowa ścieżka do Gothic EXE";
         }
 
         String executableUnixPath = WineUtils.dosToUnixPath(executableDosPath, container);
         File executableDir = new File(executableUnixPath).getParentFile();
         if (executableUnixPath.isEmpty() || executableDir == null) {
-            Toast.makeText(requireContext(), "Nie można rozwiązać ścieżki do Gothic EXE", Toast.LENGTH_LONG).show();
-            return;
+            return "Nie można rozwiązać ścieżki do Gothic EXE";
         }
 
         ArrayList<String> entryLines = new ArrayList<>();
@@ -110,14 +124,11 @@ public class GothicContainerFileManagerFragment extends ContainerFileManagerFrag
         entryLines.add("Path=" + executableDir.getAbsolutePath());
         entryLines.add("StartupWMClass=gothic2.exe");
         if (!FileUtils.writeString(desktopShortcut, String.join("\n", entryLines) + "\n")) {
-            Toast.makeText(requireContext(), "Nie udało się zapisać skrótu Gothic", Toast.LENGTH_LONG).show();
-            return;
+            return "Nie udało się zapisać skrótu Gothic";
         }
 
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
             .putString("gothic_exe_unix_path", executableUnixPath).apply();
-
-        Toast.makeText(requireContext(), "Skrót Gothic II utworzony", Toast.LENGTH_SHORT).show();
-        if (getActivity() instanceof MainActivity) ((MainActivity)getActivity()).showFragment(new GothicLauncherFragment());
+        return null;
     }
 }

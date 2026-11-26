@@ -71,6 +71,22 @@ public abstract class Box64PresetManager {
             envVars.put("BOX64_DYNAREC_NATIVEFLAGS", "1");
             envVars.put("BOX64_DYNAREC_WEAKBARRIER", "2");
         }
+        else if (id.equals(Box64Preset.GOTHIC)) {
+            // Gothic 1/2 (ZenGin): jednowątkowy silnik 32-bit. Szybkie ustawienia jak w Performance,
+            // ale BIGBLOCK=2 (3 bywa niestabilne z Unionem) i DynaCache dla szybszych kolejnych startów.
+            envVars.put("BOX64_DYNAREC_SAFEFLAGS", "1");
+            envVars.put("BOX64_DYNAREC_FASTNAN", "1");
+            envVars.put("BOX64_DYNAREC_FASTROUND", "1");
+            envVars.put("BOX64_DYNAREC_X87DOUBLE", "0");
+            envVars.put("BOX64_DYNAREC_BIGBLOCK", "2");
+            envVars.put("BOX64_DYNAREC_STRONGMEM", "0");
+            envVars.put("BOX64_DYNAREC_FORWARD", "512");
+            envVars.put("BOX64_DYNAREC_CALLRET", "1");
+            envVars.put("BOX64_DYNAREC_WAIT", "1");
+            envVars.put("BOX64_DYNAREC_NATIVEFLAGS", "1");
+            envVars.put("BOX64_DYNAREC_WEAKBARRIER", "2");
+            envVars.put("BOX64_DYNACACHE", "1");
+        }
         else if (id.startsWith(Box64Preset.CUSTOM)) {
             for (String[] preset : customPresetsIterator(context)) {
                 if (preset[0].equals(id)) {
@@ -89,6 +105,7 @@ public abstract class Box64PresetManager {
         presets.add(new Box64Preset(Box64Preset.CONSERVATIVE, context.getString(R.string.conservative)));
         presets.add(new Box64Preset(Box64Preset.INTERMEDIATE, context.getString(R.string.intermediate)));
         presets.add(new Box64Preset(Box64Preset.PERFORMANCE, context.getString(R.string.performance)));
+        presets.add(new Box64Preset(Box64Preset.GOTHIC, context.getString(R.string.box64_preset_gothic)));
         for (String[] preset : customPresetsIterator(context)) presets.add(new Box64Preset(preset[0], preset[1]));
         return presets;
     }

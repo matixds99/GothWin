@@ -194,6 +194,19 @@
                 android:textColor="#17140F"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCopyToC"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_launcher_secondary_button"
+                android:minHeight="0dp"
+                android:text="Skopiuj grę na dysk C: (szybsze ładowanie)"
+                android:textAllCaps="false"
+                android:textColor="#E4D2AA"
+                android:textSize="13sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView

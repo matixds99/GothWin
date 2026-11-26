@@ -192,6 +192,7 @@
     <string name="conservative">Zachowawczy</string>
     <string name="intermediate">Pośredni</string>
     <string name="performance">Wydajność</string>
+    <string name="box64_preset_gothic">Gothic (zalecany)</string>
     <string name="preset">Preset</string>
     <string name="you_cannot_remove_this_preset">Nie możesz usunąć tego presetu</string>
     <string name="you_cannot_remove_this_component_version">Nie możesz usunąć tej wersji komponentu</string>
