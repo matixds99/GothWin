@@ -42,7 +42,7 @@ public class ControlElement {
     public static final int FLAG_MOUSE_MOVE_MODE = 1<<5;
     public static final int FLAG_FILLED = 1<<6;
     public enum Type {
-        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, MIDI_KEY, RADIAL_MENU;
+        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, MIDI_KEY, RADIAL_MENU, CAMERA;
 
         public static String[] names() {
             Type[] types = values();
@@ -118,6 +118,7 @@ public class ControlElement {
                 bindings[3] = Binding.KEY_A;
                 break;
             case TRACKPAD:
+            case CAMERA:
                 bindings[0] = Binding.MOUSE_MOVE_UP;
                 bindings[1] = Binding.MOUSE_MOVE_RIGHT;
                 bindings[2] = Binding.MOUSE_MOVE_DOWN;
@@ -305,6 +306,11 @@ public class ControlElement {
         this.iconId = (byte)iconId;
     }
 
+    /** TRACKPAD i strefa kamery (CAMERA) działają tak samo: ruch palca = ruch myszy. */
+    public boolean isTrackpadLike() {
+        return type == Type.TRACKPAD || type == Type.CAMERA;
+    }
+
     public Rect getBoundingBox() {
         if (propertyFlags.isSet(FLAG_BOUNDING_BOX_NEEDS_UPDATE)) computeBoundingBox();
         return boundingBox;
@@ -359,6 +365,11 @@ public class ControlElement {
             case RADIAL_MENU:
                 halfWidth = snappingSize * 3;
                 halfHeight = snappingSize * 3;
+                break;
+            case CAMERA:
+                // Niewidoczna strefa kamery (jak w OpenGothic): prostokąt 3:2, skalowany suwakiem.
+                halfWidth = snappingSize * 6;
+                halfHeight = snappingSize * 4;
                 break;
         }
 
@@ -681,6 +692,15 @@ public class ControlElement {
                 if (!filledStick) canvas.drawCircle(thumbstickX, thumbstickY, thumbRadius + strokeWidth * 0.5f, paint);
                 break;
             }
+            case CAMERA: {
+                // W grze strefa jest niewidoczna; w edytorze pokazujemy jej obrys, żeby dało się ją ustawić.
+                if (inputControlsView.isEditMode()) {
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{strokeWidth * 4, strokeWidth * 3}, 0));
+                    canvas.drawRect(boundingBox, paint);
+                    paint.setPathEffect(null);
+                }
+                break;
+            }
             case TRACKPAD: {
                 float radius = boundingBox.height() * 0.15f;
                 canvas.drawRoundRect(boundingBox.left, boundingBox.top, boundingBox.right, boundingBox.bottom, radius, radius, paint);
@@ -907,7 +927,7 @@ public class ControlElement {
                 return true;
             }
             else {
-                if (type == Type.TRACKPAD) {
+                if (isTrackpadLike()) {
                     if (currentPosition == null) currentPosition = new PointF();
                     currentPosition.set(x, y);
                 }
@@ -918,13 +938,13 @@ public class ControlElement {
     }
 
     public boolean handleTouchMove(int pointerId, float x, float y) {
-        if (pointerId == currentPointerId && (type == Type.D_PAD || type == Type.STICK || type == Type.TRACKPAD)) {
+        if (pointerId == currentPointerId && (type == Type.D_PAD || type == Type.STICK || isTrackpadLike())) {
             float deltaX, deltaY;
             Rect boundingBox = getBoundingBox();
             float radius = boundingBox.width() * 0.5f;
             TouchpadView touchpadView =  inputControlsView.getTouchpadView();
 
-            if (type == Type.TRACKPAD) {
+            if (isTrackpadLike()) {
                 if (currentPosition == null) currentPosition = new PointF();
                 float[] deltaPoint = touchpadView.computeDeltaPoint(currentPosition.x, currentPosition.y, x, y);
                 deltaX = deltaPoint[0];
@@ -971,7 +991,7 @@ public class ControlElement {
 
                 inputControlsView.invalidate();
             }
-            else if (type == Type.TRACKPAD) {
+            else if (isTrackpadLike()) {
                 final boolean[] states = {deltaY <= -TRACKPAD_MIN_SPEED, deltaX >= TRACKPAD_MIN_SPEED, deltaY >= TRACKPAD_MIN_SPEED, deltaX <= -TRACKPAD_MIN_SPEED};
                 int cursorDx = 0;
                 int cursorDy = 0;
@@ -1067,7 +1087,7 @@ public class ControlElement {
                 else if (propertyFlags.isSet(FLAG_VISIBLE)) handleRadialMenuClick(x, y);
                 inputControlsView.invalidate();
             }
-            else if (type == Type.RANGE_BUTTON || type == Type.D_PAD || type == Type.STICK || type == Type.TRACKPAD) {
+            else if (type == Type.RANGE_BUTTON || type == Type.D_PAD || type == Type.STICK || isTrackpadLike()) {
                 for (byte i = 0; i < states.length; i++) {
                     if (states[i]) inputControlsView.handleInputEvent(getBindingAt(i), false);
                     states[i] = false;

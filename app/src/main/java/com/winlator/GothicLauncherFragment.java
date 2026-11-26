@@ -198,9 +198,14 @@ public class GothicLauncherFragment extends Fragment {
         // (exec_path), bo ta ścieżka działa. Parsowanie samego .desktop zostaje jako zapas.
         String execUnixPath = resolveExeUnixPath(container, shortcut);
 
+        // Układ klawiszy pod ikonki profilu dotykowego (można wyłączyć w ustawieniach).
+        if (execUnixPath != null && preferences.getBoolean(GothicSettingsFragment.PREF_APPLY_KEYMAP, true)) {
+            String keymapError = GothicIniKeymap.apply(new File(execUnixPath));
+            if (keymapError != null) Toast.makeText(requireContext(), keymapError, Toast.LENGTH_LONG).show();
+        }
+
         if (execUnixPath != null) intent.putExtra("exec_path", execUnixPath);
         else intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
-        Toast.makeText(requireContext(), execUnixPath != null ? "Start: exec_path" : "Start: shortcut_path", Toast.LENGTH_SHORT).show();
         startActivity(intent);
     }
 

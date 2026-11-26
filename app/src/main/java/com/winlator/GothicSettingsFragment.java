@@ -49,6 +49,7 @@ public class GothicSettingsFragment extends Fragment {
     private static final String PREF_CONTAINER_ID = "gothic_container_id";
     public static final String PREF_STRETCH_SCREEN = "gothic_stretch_screen";
     public static final String PREF_CONTROLS_PROFILE = "gothic_controls_profile";
+    public static final String PREF_APPLY_KEYMAP = "gothic_apply_keymap";
     public static final String EXTRA_CONTROLS_PROFILE = "gothic_controls_profile";
     private static final String PREF_CONTROLS_DEFAULT_APPLIED = "gothic_controls_default_applied";
     public static final int DEFAULT_CONTROLS_PROFILE_ID = 1;
@@ -83,6 +84,7 @@ public class GothicSettingsFragment extends Fragment {
     private Spinner sBox64Preset;
     private Spinner sControlsProfile;
     private Switch swEsync;
+    private Switch swKeymap;
 
     private ArrayList<Box64Preset> box64Presets;
     private ArrayList<ControlsProfile> controlsProfiles;
@@ -173,6 +175,9 @@ public class GothicSettingsFragment extends Fragment {
         sControlsProfile = addSpinnerRow(getString(R.string.gothic_controls_profile), new ArrayList<>(), 0);
         ensureDefaultControlsProfile(preferences);
         loadControlsProfiles(preferences.getInt(PREF_CONTROLS_PROFILE, DEFAULT_CONTROLS_PROFILE_ID));
+        swKeymap = addSwitchRow("Klawisze GothWin w Gothic.ini",
+            "Ustawia klawisze gry pod ikonki sterowania (kopia: Gothic.ini.gothwin-backup)",
+            preferences.getBoolean(PREF_APPLY_KEYMAP, true));
         addActionRow(getString(R.string.gothic_manage_controls), this::manageControlsProfiles, null, null, null, null);
         addHint(getString(R.string.gothic_editors_save_immediately));
     }
@@ -356,6 +361,7 @@ public class GothicSettingsFragment extends Fragment {
 
         container.saveData();
         preferences.edit().putBoolean(PREF_STRETCH_SCREEN, swStretch.isChecked())
+                .putBoolean(PREF_APPLY_KEYMAP, swKeymap.isChecked())
                 .putInt(PREF_CONTROLS_PROFILE, getSelectedControlsProfileId()).apply();
 
         Toast.makeText(requireContext(), "Zapisano ustawienia", Toast.LENGTH_SHORT).show();

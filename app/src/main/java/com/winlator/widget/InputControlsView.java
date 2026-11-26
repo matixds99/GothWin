@@ -56,7 +56,7 @@ public class InputControlsView extends View {
     private float overlayOpacity = DEFAULT_OVERLAY_OPACITY;
     private TouchpadView touchpadView;
     private XServer xServer;
-    private final Bitmap[] icons = new Bitmap[26];
+    private final Bitmap[] icons = new Bitmap[64];
     private Timer mouseMoveTimer;
     private final PointF mouseMoveOffset = new PointF();
     private boolean showTouchscreenControls = true;
@@ -382,9 +382,19 @@ public class InputControlsView extends View {
 
                     touchpadView.setPointerButtonLeftEnabled(true);
                     for (ControlElement element : profile.getElements()) {
+                        if (element.getType() == ControlElement.Type.CAMERA) continue;
                         if (element.handleTouchDown(pointerId, x, y)) handled = true;
                         if (element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON && element.getLastBindingIndex() == 0) {
                             touchpadView.setPointerButtonLeftEnabled(false);
+                        }
+                    }
+                    // Strefa kamery leży pod przyciskami: dostaje dotyk tylko wtedy, gdy nie trafiono w żaden przycisk.
+                    if (!handled) {
+                        for (ControlElement element : profile.getElements()) {
+                            if (element.getType() == ControlElement.Type.CAMERA && element.handleTouchDown(pointerId, x, y)) {
+                                handled = true;
+                                break;
+                            }
                         }
                     }
                     if (!handled) touchpadView.onTouchEvent(event);
