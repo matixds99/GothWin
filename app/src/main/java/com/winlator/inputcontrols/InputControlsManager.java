@@ -73,11 +73,14 @@ public class InputControlsManager {
             for (String assetFile : assetFiles) {
                 String assetPath = "inputcontrols/profiles/"+assetFile;
                 ControlsProfile originProfile = loadProfile(context, assetManager.open(assetPath));
+                if (originProfile == null) continue;
 
                 File targetFile = null;
                 for (File file : files) {
                     ControlsProfile targetProfile = loadProfile(context, file);
-                    if (originProfile.id == targetProfile.id) {
+                    // Uszkodzony plik profilu (null) nadpisujemy wersją z assets o tej samej nazwie.
+                    boolean matches = targetProfile != null ? originProfile.id == targetProfile.id : file.getName().equals(assetFile);
+                    if (matches) {
                         targetFile = file;
                         break;
                     }
@@ -100,6 +103,7 @@ public class InputControlsManager {
         if (files != null) {
             for (File file : files) {
                 ControlsProfile profile = loadProfile(context, file);
+                if (profile == null) continue; // pomijamy uszkodzone pliki zamiast crasha
                 if (!(ignoreTemplates && profile.isTemplate())) profiles.add(profile);
                 maxProfileId = Math.max(maxProfileId, profile.id);
             }
