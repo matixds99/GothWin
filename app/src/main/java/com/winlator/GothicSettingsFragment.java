@@ -36,9 +36,11 @@ import com.winlator.core.EnvVars;
 import com.winlator.core.GPUHelper;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
+import com.winlator.contentdialog.AddEnvVarDialog;
 import com.winlator.contentdialog.ContentDialog;
 import com.winlator.inputcontrols.ControlsProfile;
 import com.winlator.inputcontrols.InputControlsManager;
+import com.winlator.widget.EnvVarsView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -68,6 +70,8 @@ public class GothicSettingsFragment extends Fragment {
     private static final String[] AUDIO_IDS = {AudioDrivers.ALSA, AudioDrivers.PULSEAUDIO};
     private static final String[] AUDIO_NAMES = {"ALSA", "PulseAudio"};
     private static final String[] VULKAN_IDS = {GraphicsDrivers.TURNIP, GraphicsDrivers.VORTEK};
+    /** Pełny HUD DXVK: FPS, czasy klatek, draw calle, submissions, pipeline'y i obciążenie GPU. */
+    private static final String DXVK_HUD_FULL = "fps,frametimes,drawcalls,submissions,pipelines,gpuload";
     private static final String[] WINCOMPONENT_NAMES = {"Wine (wbudowany)", "Windows (natywny)"};
 
     private SharedPreferences preferences;
@@ -85,6 +89,7 @@ public class GothicSettingsFragment extends Fragment {
     private Spinner sControlsProfile;
     private Switch swEsync;
     private Switch swKeymap;
+    private EnvVarsView envVarsView;
 
     private ArrayList<Box64Preset> box64Presets;
     private ArrayList<ControlsProfile> controlsProfiles;
@@ -171,6 +176,22 @@ public class GothicSettingsFragment extends Fragment {
         swEsync = addSwitchRow("WINEESYNC", "Zostaw wyłączone. Potrzebne do Union SDK",
             new EnvVars(container.getEnvVars()).get("WINEESYNC").equals("1"));
 
+        // --- ZMIENNE ŚRODOWISKOWE ---
+        addSection("ZMIENNE ŚRODOWISKOWE");
+        EnvVars containerVars = new EnvVars(container.getEnvVars());
+        containerVars.remove("WINEESYNC"); // ma własny przełącznik wyżej
+        envVarsView = new EnvVarsView(context);
+        envVarsView.setEnvVars(containerVars);
+        envVarsView.setBackgroundResource(R.drawable.bg_launcher_status);
+        envVarsView.setPadding(dp(14), dp(6), dp(6), dp(6));
+        LinearLayout.LayoutParams envParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        envParams.topMargin = dp(8);
+        llSettings.addView(envVarsView, envParams);
+        addActionRow("Dodaj zmienną", () -> new AddEnvVarDialog(requireContext(), envVarsView).show(),
+                "DXVK HUD", this::addDxvkHud, null, null);
+        addHint("Np. DXVK_HUD=" + DXVK_HUD_FULL + ". Zmienne trafiają do kontenera po ZAPISZ.");
+
         addSection(getString(R.string.gothic_controls_section));
         sControlsProfile = addSpinnerRow(getString(R.string.gothic_controls_profile), new ArrayList<>(), 0);
         ensureDefaultControlsProfile(preferences);
@@ -180,6 +201,14 @@ public class GothicSettingsFragment extends Fragment {
             preferences.getBoolean(PREF_APPLY_KEYMAP, true));
         addActionRow(getString(R.string.gothic_manage_controls), this::manageControlsProfiles, null, null, null, null);
         addHint(getString(R.string.gothic_editors_save_immediately));
+    }
+
+    /** Dodaje (lub nadpisuje) DXVK_HUD pełnym zestawem liczników. */
+    private void addDxvkHud() {
+        EnvVars vars = new EnvVars(envVarsView.getEnvVars());
+        vars.put("DXVK_HUD", DXVK_HUD_FULL);
+        envVarsView.setEnvVars(vars);
+        Toast.makeText(requireContext(), "Dodano DXVK_HUD=" + DXVK_HUD_FULL, Toast.LENGTH_SHORT).show();
     }
 
     private String getSelectedBox64PresetId() {
@@ -314,7 +343,7 @@ public class GothicSettingsFragment extends Fragment {
             }
         }
 
-        EnvVars overrides = new EnvVars(container.getEnvVars());
+        EnvVars overrides = new EnvVars(envVarsView.getEnvVars());
         EnvVars presetVars = Box64PresetManager.getEnvVars(requireContext(), presetId);
         ArrayList<String> conflictingVars = new ArrayList<>();
         if (!presetId.equals(container.getBox64Preset()) || selectedPresetEdited) {
@@ -354,7 +383,7 @@ public class GothicSettingsFragment extends Fragment {
 
         container.setBox64Preset(presetId);
 
-        EnvVars envVars = new EnvVars(container.getEnvVars());
+        EnvVars envVars = new EnvVars(envVarsView.getEnvVars());
         for (String name : conflictingVars) envVars.remove(name);
         envVars.put("WINEESYNC", swEsync.isChecked() ? "1" : "0");
         container.setEnvVars(envVars.toString());
